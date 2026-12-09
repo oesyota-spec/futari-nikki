@@ -149,6 +149,15 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
 .wxHL .hi{color:#D9534F}.wxHL .lo{color:#4A7FB5}
 .wxCredit{text-align:right;font-size:10px;color:var(--muted);margin:6px 2px 0}
 .wxCredit a{color:var(--muted)}
+/* ---------- 質問の投稿 ---------- */
+.qbar{display:flex;align-items:center;gap:8px;margin:0 0 10px}
+.qpostBtn{background:#fff;border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:7px 14px;font:inherit;font-size:14px;font-weight:700}
+.qbar .muted{font-size:12px}
+.qcard.pending .qtext{font-size:16px;font-weight:400;opacity:.95}
+.qby{font-size:12px;opacity:.9;margin-top:8px}
+.qprev{font-size:11px;letter-spacing:.08em;background:rgba(255,255,255,.25);border-radius:999px;padding:2px 8px;display:inline-block;margin-bottom:4px}
+.qcard.preview{outline:2px dashed rgba(255,255,255,.8);outline-offset:-6px}
+.qcount{font-size:12px;color:var(--muted);text-align:right;margin:-6px 2px 8px}
 </style>
 </head>
 <body>
@@ -579,6 +588,7 @@ function answerBlock(name, a) {
 }
 function renderToday() {
   const t = S.today; let body = '';
+  if (t.pending) return renderPending();
   if (!t.mine || S.editing) {
     const cur = S.editing && t.mine ? t.mine.text : '';
     body = '<textarea id="aText" rows="4" placeholder="あなたの答え">' + esc(cur) + '</textarea>' +
@@ -593,8 +603,48 @@ function renderToday() {
   } else {
     body = answerBlock(S.me, t.mine) + answerBlock(t.partner, t.theirs) + '<button class="link block" id="aEdit">自分の答えを書き直す</button>';
   }
-  $('#todayBox').innerHTML = '<div class="qcard"><div class="qdate">' + fmtDate(t.date) + 'の質問</div><div class="qtext">' + esc(t.question) + '</div></div><div class="card">' + body + '</div>';
+  $('#todayBox').innerHTML = '<div class="qcard"><div class="qdate">' + fmtDate(t.date) + 'の質問</div><div class="qtext">' + esc(t.question) + '</div>' +
+    (t.postedBy ? '<div class="qby">✍️ ' + esc(t.postedBy) + 'が考えた質問</div>' : '') + '</div><div class="card">' + body + '</div>';
   loadPhotos($('#todayBox'));
+}
+/* 9:00 までで、まだ質問が決まっていないとき */
+function renderPending() {
+  const t = S.today;
+  const bar = '<div class="qbar">' + (t.canPost
+    ? (S.qPosting ? '' : '<button class="qpostBtn" id="qPostOpen">✏️ 投稿する</button>') + '<span class="muted">' + t.postClose + 'まで・早いもの勝ち</span>'
+    : '<span class="muted">' + t.postOpen + 'から質問を投稿できます</span>') + '</div>';
+  if (t.canPost && S.qPosting) {
+    $('#todayBox').innerHTML = bar +
+      '<div class="qcard preview"><span class="qprev">プレビュー</span><div class="qdate">' + fmtDate(t.date) + 'の質問</div><div class="qtext" id="qPrevText"></div>' +
+      '<div class="qby">✍️ ' + esc(S.me) + 'が考えた質問</div></div>' +
+      '<div class="card"><textarea id="qText" rows="3" maxlength="100" placeholder="今日ふたりで答えたい質問を書いてね">' + esc(S.qDraft || '') + '</textarea>' +
+      '<p class="qcount" id="qCount"></p>' +
+      '<div class="row"><button class="link" id="qCancel">やめる</button><button class="primary" id="qSend">投稿する</button></div>' +
+      '<p class="note">投稿すると今日の質問はこれに決まり、書き直せません</p></div>';
+    updateQPreview(); $('#qText').focus();
+    return;
+  }
+  $('#todayBox').innerHTML = bar +
+    '<div class="qcard pending"><div class="qdate">' + fmtDate(t.date) + 'の質問</div><div class="qtext">今日の質問は ' + t.postClose + ' に決まります</div></div>';
+}
+function updateQPreview() {
+  const v = $('#qText').value; S.qDraft = v;
+  $('#qPrevText').textContent = v.trim() || 'ここに質問が入ります';
+  $('#qCount').textContent = v.length + ' / 100';
+}
+async function postQuestion() {
+  const text = $('#qText').value.trim();
+  if (!text) return toast('質問を書いてね');
+  const b = $('#qSend'); b.disabled = true; b.textContent = '投稿中…';
+  try {
+    S.today = await call('postQuestion', { author: S.me, text });
+    S.qPosting = false; S.qDraft = ''; renderToday(); toast('今日の質問が決まりました！');
+  } catch (e) {
+    toast(errMsg(e));
+    try { S.today = await call('today', { author: S.me }); } catch (_) { /* そのまま */ }
+    if (!S.today.canPost) S.qPosting = false;
+    renderToday();
+  }
 }
 async function sendAnswer() {
   const text = $('#aText').value;
@@ -669,7 +719,7 @@ async function loadDay() {
   } catch (e) { box.innerHTML = dayHead(date); toast(errMsg(e)); }
 }
 function dayHead(date) {
-  return '<div class="dayHead"><b>' + fmtDate(date) + '</b><button class="primary sm" id="dayWrite">この日の日記を書く</button></div>';
+  return '<div class="dayHead"><b>' + fmtDate(date) + '</b></div>';
 }
 function refreshAll() {
   if (S.loaded.diary) loadDiary(true);
@@ -684,7 +734,6 @@ document.addEventListener('click', e => {
   if (c('[data-who]')) { S.me = c('[data-who]').dataset.who; store.set('me', S.me); return showApp(); }
   if (c('nav button')) return switchTab(c('nav button').dataset.tab);
   if (c('#fab')) return openComposer(S.tab === 'cal' && S.cal ? S.cal.sel : '');
-  if (c('#dayWrite')) return openComposer(S.cal.sel);
   if (c('[data-day]')) return selectDay(c('[data-day]').dataset.day);
   if (c('#calPrev')) return moveMonth(-1);
   if (c('#calNext')) return moveMonth(1);
@@ -694,6 +743,9 @@ document.addEventListener('click', e => {
   if (c('[data-heart]')) return toggleHeart(c('[data-heart]'));
   if (c('#moreBtn')) return loadDiary(false);
   if (c('#aSend')) return sendAnswer();
+  if (c('#qPostOpen')) { S.qPosting = true; return renderToday(); }
+  if (c('#qCancel')) { S.qPosting = false; return renderToday(); }
+  if (c('#qSend')) return postQuestion();
   if (c('#aEdit')) { S.editing = true; S.aPhoto = null; return renderToday(); }
   if (c('#aCancel')) { S.editing = false; S.aPhoto = null; return renderToday(); }
   if (c('#aRm')) { S.aPhoto = null; return renderToday(); }
@@ -721,6 +773,7 @@ document.addEventListener('change', async e => {
     renderToday(); $('#aText').value = keep;
   }
 });
+document.addEventListener('input', e => { if (e.target.id === 'qText') updateQPreview(); });
 $('#historyList').addEventListener('toggle', e => { if (e.target.open) loadPhotos(e.target); }, true);
 $('#passIn').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 
