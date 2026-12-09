@@ -177,7 +177,7 @@ details.hist[open] summary{margin-bottom:6px}
     <input type="date" id="cDate">
     <textarea id="cText" rows="6" placeholder="今日はどんな日だった？"></textarea>
     <div id="cPreviews" class="previews"></div>
-    <label class="pick">📷 写真を選ぶ（4枚まで）<input type="file" id="cFile" accept="image/*" multiple></label>
+    <label class="pick">📷 写真を選ぶ（1枚まで）<input type="file" id="cFile" accept="image/*"></label>
   </div>
 </div>
 
@@ -385,11 +385,10 @@ function renderCPreviews() {
   $('#cPreviews').innerHTML = S.cPhotos.map((src, i) => '<div class="pv" style="background-image:url(\'' + src + '\')"><button data-rm="' + i + '">✕</button></div>').join('');
 }
 async function addCPhotos(files) {
-  const room = 4 - S.cPhotos.length;
-  if (files.length > room) toast('写真は4枚までです');
-  for (const f of Array.from(files).slice(0, Math.max(room, 0))) {
-    try { S.cPhotos.push(await resize(f)); renderCPreviews(); } catch (e) { toast(errMsg(e)); }
-  }
+  const f = files[0];
+  if (!f) return;
+  if (files.length > 1) toast('写真は1枚までです');
+  try { S.cPhotos = [await resize(f)]; renderCPreviews(); } catch (e) { toast(errMsg(e)); }
 }
 async function post() {
   const text = $('#cText').value;
