@@ -116,7 +116,7 @@ details.hist[open] summary{margin-bottom:6px}
 .qmini{font-size:12px;color:var(--muted);margin-bottom:2px}
 .qmini + .hq{display:block;margin-bottom:6px}
 /* ---------- 記念日 ---------- */
-.annivDays{text-align:center;font-size:12px;color:var(--muted);margin:10px 0 0;letter-spacing:.04em}
+.annivDays{text-align:center;font-size:12px;color:var(--muted);margin:10px 0 16px;letter-spacing:.04em}
 .annivDays b{color:var(--accent);font-weight:700}
 .partyBanner{margin:0 0 12px;padding:14px 12px;border-radius:16px;text-align:center;color:#fff;background:linear-gradient(120deg,#FF8FA3,#FFB86B,#FF7EB6);box-shadow:0 4px 14px rgba(255,126,182,.35);animation:bannerIn .6s ease-out}
 .partyBanner b{display:block;font-size:20px;letter-spacing:.03em;text-shadow:0 1px 2px rgba(0,0,0,.12)}
@@ -158,6 +158,14 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
 .qprev{font-size:11px;letter-spacing:.08em;background:rgba(255,255,255,.25);border-radius:999px;padding:2px 8px;display:inline-block;margin-bottom:4px}
 .qcard.preview{outline:2px dashed rgba(255,255,255,.8);outline-offset:-6px}
 .qcount{font-size:12px;color:var(--muted);text-align:right;margin:-6px 2px 8px}
+/* ---------- 区切り ---------- */
+.secLabel{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;color:var(--muted);margin:0 2px 10px;letter-spacing:.04em}
+.secLabel::after,.dayHead::after{content:"";flex:1;height:1px;background:#E4D9CE}
+.dayHead{justify-content:flex-start;gap:10px;margin-top:26px}
+#weather{margin-bottom:22px}
+.card,.wx,.cal{border:1px solid #EFE6DD}
+.card{margin-bottom:14px}
+.card .react{border-top:1px solid var(--line);padding-top:10px}
 </style>
 </head>
 <body>
@@ -190,6 +198,7 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
     <div id="anniv"></div>
     <section id="tab-cal">
       <div id="weather" class="hidden"></div>
+      <div class="secLabel">📅 カレンダー</div>
       <div class="calHead"><button id="calPrev" aria-label="前の月">‹</button><b id="calTitle"></b><button id="calNext" aria-label="次の月">›</button></div>
       <div class="cal">
         <div class="wk"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
@@ -472,7 +481,7 @@ async function loadWeather() {
         '<div class="wxDesc">' + word + '</div>' +
         '<div class="wxHL">最高 <span class="hi">' + fmt(day.temperature_2m_max[0]) + '℃</span> / 最低 <span class="lo">' + fmt(day.temperature_2m_min[0]) + '℃</span></div></div>';
     }).join('');
-    box.innerHTML = '<div class="wxRow">' + cards + '</div>' +
+    box.innerHTML = '<div class="secLabel">☀️ ふたりの天気</div><div class="wxRow">' + cards + '</div>' +
       '<p class="wxCredit">天気データ：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>';
     box.classList.remove('hidden');
   } catch (e) {
