@@ -273,7 +273,6 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
         <div class="days pdays" id="pcDays"></div>
         <div class="legend" id="pcLegend"></div>
       </div>
-      <div id="pcDayBox"></div>
     </section>
     <section id="tab-diary" class="hidden">
       <div id="diaryList"></div>
@@ -306,6 +305,15 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
     <textarea id="cText" rows="6" placeholder="今日はどんな日だった？"></textarea>
     <div id="cPreviews" class="previews"></div>
     <label class="pick">📷 写真を選ぶ（1枚まで）<input type="file" id="cFile" accept="image/*"></label>
+  </div>
+</div>
+
+<!-- 予定タブで日付をタップしたときのプレビュー -->
+<div id="pdSheet" class="overlay hidden">
+  <div class="sheet">
+    <div class="sheet-head"><b id="pdTitle"></b><button class="link" data-close>閉じる</button></div>
+    <div id="pdBody"></div>
+    <button class="ghost" id="pdAdd">＋ この日に予定を追加</button>
   </div>
 </div>
 
@@ -989,7 +997,6 @@ function pcYm() { return S.pc.y + '-' + pad(S.pc.m); }
 async function loadPMonth(fresh) {
   const ym = pcYm();
   seedPlans(ym); renderPCal(); renderPDay();
-  if (!S.plans[ym]) $('#pcDayBox').innerHTML = dayHead(S.pc.sel) + '<p class="muted center">読み込み中…</p>';
   try { await fetchPlans(ym, fresh ? 'fresh' : true); } catch (e) { toast(errMsg(e)); }
   if (ym === pcYm()) { renderPCal(); renderPDay(); }
 }
@@ -1012,11 +1019,13 @@ function renderPCal() {
   }
   $('#pcDays').innerHTML = html;
 }
-function renderPDay() {
+function renderPDay() {   // 開いているプレビューの中身を新しくする
+  if ($('#pdSheet').classList.contains('hidden') || !S.pc) return;
   const date = S.pc.sel, list = plansOn(date);
-  if (date.slice(0, 7) !== pcYm() || (!S.plans[pcYm()] && !list.length)) return;
-  $('#pcDayBox').innerHTML = dayHead(date) + (list.length ? list.map(planCard).join('')
-    : '<div class="card"><p class="muted center" style="margin:6px 0">この日の予定はまだありません</p></div>');
+  $('#pdTitle').textContent = fmtDate(date);
+  $('#pdBody').innerHTML = list.length ? list.map(planCard).join('')
+    : !S.plans[date.slice(0, 7)] ? '<p class="muted center">読み込み中…</p>'
+    : '<div class="card"><p class="muted center" style="margin:6px 0">この日の予定はまだありません</p></div>';
 }
 function movePMonth(diff) {
   let y = S.pc.y, m = S.pc.m + diff;
@@ -1026,7 +1035,10 @@ function movePMonth(diff) {
   S.pc.sel = pcYm() === t.slice(0, 7) ? t : pcYm() + '-01';
   renderPCal(); renderPDay(); loadPMonth();
 }
-function selectPDay(ds) { S.pc.sel = ds; renderPCal(); renderPDay(); }
+function selectPDay(ds) {   // 日付をタップしたら、その日の予定をプレビューで出す
+  S.pc.sel = ds; renderPCal();
+  $('#pdSheet').classList.remove('hidden'); renderPDay();
+}
 function findPlan(id) {
   for (const ym in S.plans) { const p = S.plans[ym].find(x => x.id === id); if (p) return p; }
   return null;
@@ -1244,7 +1256,8 @@ document.addEventListener('click', e => {
   if (c('[data-pday]')) return selectPDay(c('[data-pday]').dataset.pday);
   if (c('#pcPrev')) return movePMonth(-1);
   if (c('#pcNext')) return movePMonth(1);
-  if (c('[data-pedit]')) { const p = findPlan(c('[data-pedit]').dataset.pedit); return p ? openPlan(p) : toast('予定が見つかりません'); }
+  if (c('[data-pedit]')) { const p = findPlan(c('[data-pedit]').dataset.pedit); $('#pdSheet').classList.add('hidden'); return p ? openPlan(p) : toast('予定が見つかりません'); }
+  if (c('#pdAdd')) { $('#pdSheet').classList.add('hidden'); return openPlan(null, S.pc.sel); }
   if (c('[data-pdel]')) return deletePlan(c('[data-pdel]'));
   if (c('[data-owner]')) { S.pOwner = c('[data-owner]').dataset.owner; return renderOwnerBtns(); }
   if (c('#pSave')) return savePlan();
