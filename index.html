@@ -115,6 +115,9 @@ details.hist[open] summary{margin-bottom:6px}
 .dayHead b{font-size:16px}
 .dot.c{background:#E9B44C}
 .who.both{background:#E9B44C}
+/* 予定の色：しょうた＝青、のりか＝ピンク（白い背景でも見やすい濃さ） */
+.dot.blue,.who.blue,.ownBtns button.on.blue{background:#3B7DD8}
+.dot.pink,.who.pink,.ownBtns button.on.pink{background:#E2559A}
 /* ---------- 予定 ---------- */
 input[type=text],input[type=time]{display:block;width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff;color:var(--ink);margin-bottom:10px;-webkit-appearance:none;appearance:none;min-height:48px}
 .flabel{font-size:12px;color:var(--muted);margin:4px 2px 6px}
@@ -901,7 +904,9 @@ function refreshAll() {   // 日記を書いた・消したあと（古い内容
 
 /* ---------- 予定 ---------- */
 const BOTH = 'ふたり';
-function ownerClass(o) { return o === BOTH ? 'both' : whoClass(o); }
+const PERSON_COLOR = { 'しょうた': 'blue', 'のりか': 'pink' };   // 予定の色は、見ている人に関係なく人ごとに固定
+const DOT = { both: 'c', blue: 'blue', pink: 'pink', me: 'a', you: 'b' };
+function ownerClass(o) { return o === BOTH ? 'both' : (PERSON_COLOR[o] || whoClass(o)); }
 function canEditPlan(p) { return !p.shift && (p.owner === BOTH || p.owner === S.me); }   // シフトはシフト帳で直す
 function timeText(p) { return p.start ? p.start + '〜' + (p.end ? (p.next ? '翌' : '') + p.end : '') : '終日'; }
 const planReq = {};
@@ -927,7 +932,7 @@ function initPCal() {
   const t = todayStr();
   S.pc = { y: Number(t.slice(0, 4)), m: Number(t.slice(5, 7)), sel: t };
   const ppl = [BOTH].concat(S.members);
-  $('#pcLegend').innerHTML = ppl.map(o => '<span><b class="dot ' + ({ both: 'c', me: 'a', you: 'b' })[ownerClass(o)] + '"></b>' + esc(o) + '</span>').join('');
+  $('#pcLegend').innerHTML = ppl.map(o => '<span><b class="dot ' + DOT[ownerClass(o)] + '"></b>' + esc(o) + '</span>').join('');
   renderPCal(); renderPDay(); loadPMonth();
 }
 function pcYm() { return S.pc.y + '-' + pad(S.pc.m); }
@@ -950,7 +955,7 @@ function renderPCal() {
     const w = (first + d - 1) % 7;
     const kinds = {};
     plansOn(ds).forEach(p => { kinds[ownerClass(p.owner)] = 1; });
-    const dots = ['both', 'me', 'you'].filter(k => kinds[k]).map(k => '<b class="dot ' + ({ both: 'c', me: 'a', you: 'b' })[k] + '"></b>').join('');
+    const dots = ['both', 'blue', 'pink', 'me', 'you'].filter(k => kinds[k]).map(k => '<b class="dot ' + DOT[k] + '"></b>').join('');
     const cls = ['d', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', ds === today ? 'today' : '', ds === c.sel ? 'sel' : ''].join(' ');
     html += '<button class="' + cls + '" data-pday="' + ds + '"><span>' + d + '</span><i>' + dots + '</i></button>';
   }
