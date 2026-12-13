@@ -21,6 +21,9 @@ button{cursor:pointer}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 12px 12px 16px;background:rgba(251,247,242,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 header h1{font-size:18px;margin:0;letter-spacing:.05em}
 .icon{background:none;border:0;font-size:20px;color:var(--ink);padding:4px 8px}
+#reloadBtn span{display:inline-block;line-height:1}
+#reloadBtn.spin span{animation:spin .8s linear infinite;color:var(--accent)}
+@keyframes spin{to{transform:rotate(360deg)}}
 main{padding:12px 14px 140px;max-width:560px;margin:0 auto}
 .card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(58,51,48,.06)}
 .meta{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:13px}
@@ -237,7 +240,7 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
   <header>
     <h1 class="appName">ふたり日記</h1>
     <div>
-      <button class="icon" id="reloadBtn" aria-label="更新">↻</button>
+      <button class="icon" id="reloadBtn" aria-label="更新"><span>↻</span></button>
       <button class="icon" id="menuBtn" aria-label="メニュー">☰</button>
     </div>
   </header>
@@ -534,7 +537,9 @@ async function login() {
 }
 function showApp() {
   show('app'); $('#meName').textContent = S.me; applyAnniv(); loadWeather();
-  S.loaded = {}; S.cal = null; S.plans = {}; S.pc = null; switchTab('cal');
+  S.loaded = {}; S.cal = null; S.plans = {}; S.pc = null;
+  let tab = ''; try { tab = sessionStorage.getItem('tab') || ''; sessionStorage.removeItem('tab'); } catch (e) {}   // 更新ボタンで読み直したときは同じタブに戻る
+  switchTab(['cal', 'plan', 'diary', 'q'].indexOf(tab) >= 0 ? tab : 'cal');
 }
 
 /* ---------- 記念日 ---------- */
@@ -856,7 +861,7 @@ function initCal() {
   renderCal(); loadMonth();
 }
 function ymStr() { return S.cal.y + '-' + pad(S.cal.m); }
-async function loadMonth() {
+async function loadMonth(fresh) {
   const ym = ymStr();
   const old = memo.get('month:' + ym);
   if (old && !Object.keys(S.cal.marks).length) S.cal.marks = old;
@@ -869,7 +874,7 @@ async function loadMonth() {
       marks = b.marks; S.plans[ym] = b.plans; memo.set('plans:' + ym, b.plans);
     } else {
       S.bootP = null;
-      [marks] = await Promise.all([call('month', { ym, author: S.me }), fetchPlans(ym, true)]);
+      [marks] = await Promise.all([call('month', { ym, author: S.me }), fetchPlans(ym, fresh ? 'fresh' : true)]);
     }
     memo.set('month:' + ym, marks);
     if (ym === ymStr()) { S.cal.marks = marks; renderCal(); }
@@ -948,9 +953,9 @@ function canEditPlan(p) { return !p.shift && (p.owner === BOTH || p.owner === S.
 function timeText(p) { return p.start ? p.start + '〜' + (p.end ? (p.next ? '翌' : '') + p.end : '') : '終日'; }
 const planReq = {};
 function fetchPlans(ym, force) {   // 月ごとの予定（ホームと予定タブで共有）
+  if (!force && planReq[ym]) return planReq[ym];   // 読み直し中なら、その結果を待つ（古い予定を出さない）
   if (!force && S.plans[ym]) return Promise.resolve(S.plans[ym]);
-  if (!force && planReq[ym]) return planReq[ym];
-  const req = call('plans', { ym, author: S.me }).then(list => { if (planReq[ym] === req) { S.plans[ym] = list; memo.set('plans:' + ym, list); } return list; })
+  const req = call('plans', { ym, author: S.me, fresh: force === 'fresh' }).then(list => { if (planReq[ym] === req) { S.plans[ym] = list; memo.set('plans:' + ym, list); } return list; })
     .finally(() => { if (planReq[ym] === req) delete planReq[ym]; });
   planReq[ym] = req;
   return req;
@@ -973,11 +978,11 @@ function initPCal() {
   renderPCal(); renderPDay(); loadPMonth();
 }
 function pcYm() { return S.pc.y + '-' + pad(S.pc.m); }
-async function loadPMonth() {
+async function loadPMonth(fresh) {
   const ym = pcYm();
   seedPlans(ym); renderPCal(); renderPDay();
   if (!S.plans[ym]) $('#pcDayBox').innerHTML = dayHead(S.pc.sel) + '<p class="muted center">読み込み中…</p>';
-  try { await fetchPlans(ym, true); } catch (e) { toast(errMsg(e)); }
+  try { await fetchPlans(ym, fresh ? 'fresh' : true); } catch (e) { toast(errMsg(e)); }
   if (ym === pcYm()) { renderPCal(); renderPDay(); }
 }
 function renderPCal() {
@@ -1189,6 +1194,32 @@ function refreshPlans() {
   if (S.loaded.cal && S.cal) { loadMonth(); loadDay(); }
 }
 
+/* ---------- 更新ボタン ---------- */
+async function newerPage() {   // 公開中の画面が、いま開いている画面より新しいか
+  try {
+    const r = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' });
+    const lm = Date.parse(r.headers.get('last-modified') || ''), cur = Date.parse(document.lastModified);
+    return r.ok && lm && cur && lm > cur + 1000;
+  } catch (e) { return false; }
+}
+async function reloadAll() {
+  const btn = $('#reloadBtn');
+  if (btn.classList.contains('spin')) return;   // 更新中は押しても何もしない
+  btn.classList.add('spin');
+  const t0 = Date.now();
+  if (await newerPage()) {   // 画面が新しくなっていたら、ページごと読み直す（いまのタブは覚えておく）
+    try { sessionStorage.setItem('tab', S.tab); await fetch(location.href.split('#')[0], { cache: 'reload' }); } catch (e) {}
+    return location.reload();
+  }
+  const jobs = [loadWeather()];
+  if (S.tab === 'q') jobs.push(loadToday());
+  else if (S.tab === 'cal') jobs.push(loadMonth(true), loadDay());
+  else if (S.tab === 'plan') jobs.push(loadPMonth(true));
+  else jobs.push(loadDiary(true));
+  await Promise.allSettled(jobs);
+  setTimeout(() => btn.classList.remove('spin'), Math.max(0, 600 - (Date.now() - t0)));   // 一瞬で終わっても回ったのが見えるように
+}
+
 /* ---------- イベント ---------- */
 document.addEventListener('click', e => {
   const t = e.target;
@@ -1232,13 +1263,7 @@ document.addEventListener('click', e => {
   if (c('#aCancel')) { S.editing = false; S.aPhoto = null; return renderToday(); }
   if (c('#aRm')) { S.aPhoto = null; return renderToday(); }
   if (c('#menuBtn')) return $('#menu').classList.remove('hidden');
-  if (c('#reloadBtn')) {
-    loadWeather();
-    if (S.tab === 'q') return loadToday();
-    if (S.tab === 'cal') { loadMonth(); return loadDay(); }
-    if (S.tab === 'plan') return loadPMonth();
-    return loadDiary(true);
-  }
+  if (c('#reloadBtn')) return reloadAll();
   if (c('#switchBtn')) { $('#menu').classList.add('hidden'); store.del('me'); memo.clear(); return showWho(); }
   if (c('#logoutBtn')) { $('#menu').classList.add('hidden'); memo.clear(); store.del('pass'); store.del('me'); S.pass = ''; $('#passIn').value = ''; return showLogin(); }
   if (c('[data-close]')) return c('.overlay').classList.add('hidden');
