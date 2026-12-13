@@ -147,6 +147,14 @@ input[type=text],input[type=time]{display:block;width:100%;font:inherit;font-siz
 .tsep{position:relative;font-size:20px}
 .tpBtns{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
 /* 複数日を選ぶカレンダー */
+/* 予定タブのカレンダー：日付の下に予定のラベル（色は人ごとの点と同じ） */
+.pdays .d{justify-content:flex-start;align-items:stretch;min-height:88px;padding:2px 1px 4px;border-top:1px solid var(--line);gap:2px;min-width:0}
+.pdays .d span{align-self:center;width:28px;height:28px;line-height:28px;font-size:14px}
+.plbl{display:block;font-size:10px;line-height:15px;color:#fff;border-radius:4px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left;font-weight:700}
+.plbl.both{background:#E9B44C}.plbl.blue{background:#3B7DD8}.plbl.pink{background:#E2559A}.plbl.me{background:var(--accent)}.plbl.you{background:var(--accent2)}
+.pdays{grid-template-columns:repeat(7,minmax(0,1fr))}
+.pdays>div{border-top:1px solid var(--line)}
+.pmore{font-size:10px;line-height:13px;color:var(--muted);font-style:normal;text-align:center}
 .pmcal{margin-bottom:10px;padding-top:6px}
 .pmcal .calHead{margin:0 4px 4px}
 .pmcal .d{min-height:40px}
@@ -262,7 +270,7 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
       <div class="calHead"><button id="pcPrev" aria-label="前の月">‹</button><b id="pcTitle"></b><button id="pcNext" aria-label="次の月">›</button></div>
       <div class="cal">
         <div class="wk"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
-        <div class="days" id="pcDays"></div>
+        <div class="days pdays" id="pcDays"></div>
         <div class="legend" id="pcLegend"></div>
       </div>
       <div id="pcDayBox"></div>
@@ -995,11 +1003,12 @@ function renderPCal() {
   for (let d = 1; d <= days; d++) {
     const ds = ym + '-' + pad(d);
     const w = (first + d - 1) % 7;
-    const kinds = {};
-    plansOn(ds).forEach(p => { kinds[ownerClass(p.owner)] = 1; });
-    const dots = ['both', 'blue', 'pink', 'me', 'you'].filter(k => kinds[k]).map(k => '<b class="dot ' + DOT[k] + '"></b>').join('');
+    const pl = plansOn(ds), MAX = 3;
+    const lbls = pl.slice(0, pl.length > MAX ? MAX - 1 : MAX).map(p =>   // 入りきらない文字は「…」。カーソルを合わせると全部出る
+      '<b class="plbl ' + ownerClass(p.owner) + '" title="' + esc(timeText(p) + ' ' + p.owner + '：' + p.title) + '">' + esc(p.title) + '</b>').join('') +
+      (pl.length > MAX ? '<em class="pmore">ほか' + (pl.length - MAX + 1) + '件</em>' : '');
     const cls = ['d', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', ds === today ? 'today' : '', ds === c.sel ? 'sel' : ''].join(' ');
-    html += '<button class="' + cls + '" data-pday="' + ds + '"><span>' + d + '</span><i>' + dots + '</i></button>';
+    html += '<button class="' + cls + '" data-pday="' + ds + '"' + (pl.length ? ' aria-label="' + d + '日 予定' + pl.length + '件"' : '') + '><span>' + d + '</span>' + lbls + '</button>';
   }
   $('#pcDays').innerHTML = html;
 }
@@ -1217,7 +1226,7 @@ async function reloadAll() {
   else if (S.tab === 'plan') jobs.push(loadPMonth(true));
   else jobs.push(loadDiary(true));
   await Promise.allSettled(jobs);
-  setTimeout(() => btn.classList.remove('spin'), Math.max(0, 600 - (Date.now() - t0)));   // 一瞬で終わっても回ったのが見えるように
+  setTimeout(() => btn.classList.remove('spin'), Math.max(0, 800 - (Date.now() - t0)));   // 一瞬で終わっても回ったのが見えるように
 }
 
 /* ---------- イベント ---------- */
