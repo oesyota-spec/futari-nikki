@@ -128,6 +128,25 @@ input[type=text],input[type=time]{display:block;width:100%;font:inherit;font-siz
 .timeRow{display:flex;align-items:center;gap:8px}
 .timeRow input{flex:1;min-width:0}
 .timeRow span{margin-bottom:10px;color:var(--muted)}
+.tbtn{flex:1;min-width:0;min-height:48px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:16px;color:var(--ink)}
+.tbtn.empty{color:var(--muted)}
+.tbtn.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+/* 時間のロール（時→分の順。分は10分ごと） */
+.tpick{background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px 12px 6px;margin-bottom:10px}
+.tcols{display:flex;align-items:center;justify-content:center;gap:6px;position:relative}
+.tcols::before{content:'';position:absolute;left:0;right:0;top:50%;height:40px;margin-top:-20px;background:#FBF1EE;border-radius:10px;pointer-events:none}
+.tcol{position:relative;width:84px;height:200px;overflow-y:auto;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;text-align:center;border-radius:10px;outline:none;-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent)}
+.tcol::-webkit-scrollbar{display:none}
+.tcol div{height:40px;line-height:40px;font-size:20px;color:var(--muted);scroll-snap-align:center;cursor:pointer}
+.tcol div.cur{color:var(--ink);font-weight:700}
+.tcol .tpad{height:80px;scroll-snap-align:none;cursor:default}
+.tcol.act div.cur{color:var(--accent)}
+.tsep{position:relative;font-size:20px}
+.tpBtns{display:flex;justify-content:space-between;align-items:center;margin-top:4px}
+/* 複数日を選ぶカレンダー */
+.pmcal{margin-bottom:10px;padding-top:6px}
+.pmcal .calHead{margin:0 4px 4px}
+.pmcal .d{min-height:40px}
 .ptime{font-size:13px;color:var(--muted)}
 .ptitle{font-size:16px;font-weight:700;line-height:1.5;word-break:break-word}
 .pact{margin-left:auto;display:flex}
@@ -288,11 +307,29 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
       <button id="pSave" class="primary sm">保存</button>
     </div>
     <input type="date" id="pDate">
+    <div id="pDates" class="hidden">
+      <div class="flabel" id="pmCount">日付（タップでいくつでも選べます）</div>
+      <div class="cal pmcal">
+        <div class="calHead"><button type="button" id="pmPrev" aria-label="前の月">‹</button><b id="pmTitle"></b><button type="button" id="pmNext" aria-label="次の月">›</button></div>
+        <div class="wk"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+        <div class="days" id="pmDays"></div>
+      </div>
+    </div>
     <input type="text" id="pTitle" maxlength="100" placeholder="予定のタイトル">
     <div class="flabel">誰の予定？</div>
     <div class="ownBtns" id="pOwner"></div>
     <div class="flabel">時間（入れなければ終日）</div>
-    <div class="timeRow"><input type="time" id="pStart" aria-label="始まり"><span>〜</span><input type="time" id="pEnd" aria-label="終わり"></div>
+    <div class="timeRow">
+      <button type="button" class="tbtn" data-tfield="start" id="pStartBtn"></button><span>〜</span>
+      <button type="button" class="tbtn" data-tfield="end" id="pEndBtn"></button>
+    </div>
+    <div id="tPicker" class="tpick hidden">
+      <div class="tcols">
+        <div class="tcol" id="tH" tabindex="0" aria-label="時"></div><b class="tsep">:</b>
+        <div class="tcol" id="tM" tabindex="0" aria-label="分"></div>
+      </div>
+      <div class="tpBtns"><button type="button" class="link" id="tClear">時間を消す</button><button type="button" class="primary sm" id="tDone">OK</button></div>
+    </div>
   </div>
 </div>
 
@@ -984,28 +1021,150 @@ function openPlan(p, date) {
   S.pEdit = p ? p.id : null;
   S.pOwner = p ? p.owner : BOTH;
   $('#pHead').textContent = p ? '予定を直す' : '予定を追加';
-  $('#pDate').value = p ? p.date : (date || todayStr());
+  const d0 = p ? p.date : (date || todayStr());
+  $('#pDate').value = d0;
+  $('#pDate').classList.toggle('hidden', !p);    // 直すときは1日だけ
+  $('#pDates').classList.toggle('hidden', !!p);  // 追加するときは複数日を選べる
+  S.pDates = [d0];
+  S.pm = { y: Number(d0.slice(0, 4)), m: Number(d0.slice(5, 7)) };
+  renderPmCal();
   $('#pTitle').value = p ? p.title : '';
-  $('#pStart').value = p ? p.start : '';
-  $('#pEnd').value = p ? p.end : '';
+  S.pTime = { start: p ? p.start : '', end: p ? p.end : '' };
+  closeTPicker(); renderTBtns();
   renderOwnerBtns();
   $('#planSheet').classList.remove('hidden');
 }
+/* 複数日を選ぶカレンダー */
+function renderPmCal() {
+  const c = S.pm, ym = c.y + '-' + pad(c.m), today = todayStr();
+  $('#pmTitle').textContent = c.y + '年' + c.m + '月';
+  const first = new Date(c.y, c.m - 1, 1).getDay(), days = new Date(c.y, c.m, 0).getDate();
+  let html = '';
+  for (let i = 0; i < first; i++) html += '<div></div>';
+  for (let d = 1; d <= days; d++) {
+    const ds = ym + '-' + pad(d), w = (first + d - 1) % 7;
+    const cls = ['d', w === 0 ? 'sun' : '', w === 6 ? 'sat' : '', ds === today ? 'today' : '', S.pDates.indexOf(ds) >= 0 ? 'sel' : ''].join(' ');
+    html += '<button type="button" class="' + cls + '" data-pmday="' + ds + '"><span>' + d + '</span></button>';
+  }
+  $('#pmDays').innerHTML = html;
+  const n = S.pDates.length;
+  $('#pmCount').textContent = n > 1 ? n + '日を選んでいます（もう一度タップで外せます）' : '日付（タップでいくつでも選べます）';
+}
+function togglePmDay(ds) {
+  const i = S.pDates.indexOf(ds);
+  if (i >= 0) S.pDates.splice(i, 1); else S.pDates.push(ds);
+  S.pDates.sort();
+  renderPmCal();
+}
+function movePm(diff) {
+  let y = S.pm.y, m = S.pm.m + diff;
+  if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+  S.pm = { y, m }; renderPmCal();
+}
+/* 時間のロール：時を選ぶと分の列へ自動で移る。分は10分ごと */
+const T_ITEM = 40;
+function renderTBtns() {
+  [['start', '#pStartBtn', '始まり'], ['end', '#pEndBtn', '終わり']].forEach(([k, sel, ph]) => {
+    const v = S.pTime[k], b = $(sel);
+    b.textContent = v || ph; b.classList.toggle('empty', !v); b.classList.toggle('on', S.tField === k);
+  });
+}
+function plusHour(hm) { const h = Number(hm.slice(0, 2)); return h >= 23 ? '23:50' : pad(h + 1) + ':' + hm.slice(3); }
+function openTPicker(field) {
+  if (S.tField === field) return closeTPicker();
+  if (!S.pTime.start) S.pTime.start = '09:00';   // 空なら、ちょうどよさそうな時間を先に入れておく
+  if (field === 'end' && !S.pTime.end) S.pTime.end = plusHour(S.pTime.start);
+  S.tField = field;
+  const v = S.pTime[field];
+  const mins = ['00', '10', '20', '30', '40', '50'];
+  if (mins.indexOf(v.slice(3)) < 0) { mins.push(v.slice(3)); mins.sort(); }   // 前に入れた半端な分も残す
+  $('#tPicker').classList.remove('hidden');   // 先に出さないと位置を合わせられない
+  fillTCol($('#tH'), Array.from({ length: 24 }, (_, i) => pad(i)), v.slice(0, 2));
+  fillTCol($('#tM'), mins, v.slice(3));
+  setTActive('h');
+  renderTBtns();
+}
+function closeTPicker() {
+  S.tField = null; $('#tPicker').classList.add('hidden'); renderTBtns();
+}
+function fillTCol(col, list, cur) {
+  col._list = list;
+  col.innerHTML = '<div class="tpad"></div>' + list.map((x, i) => '<div data-ti="' + i + '"' + (x === cur ? ' class="cur"' : '') + '>' + x + '</div>').join('') + '<div class="tpad"></div>';
+  col._idx = Math.max(0, list.indexOf(cur));
+  col.scrollTop = col._idx * T_ITEM;
+}
+function setTActive(which) {
+  $('#tH').classList.toggle('act', which === 'h');
+  $('#tM').classList.toggle('act', which === 'm');
+  const col = which === 'h' ? $('#tH') : $('#tM');
+  try { col.focus({ preventScroll: true }); } catch (e) { col.focus(); }
+}
+function tColSet(col, idx, fromUser) {   // ロールが止まった位置（または打った数字）を時間に入れる
+  idx = Math.max(0, Math.min(col._list.length - 1, idx));
+  if (idx === col._idx) return;
+  col._idx = idx;
+  col.querySelectorAll('[data-ti]').forEach(el => el.classList.toggle('cur', Number(el.dataset.ti) === idx));
+  const f = S.tField; if (!f) return;
+  const v = S.pTime[f], isH = col.id === 'tH';
+  S.pTime[f] = isH ? col._list[idx] + ':' + v.slice(3) : v.slice(0, 3) + col._list[idx];
+  if (f === 'start' && S.pTime.end && S.pTime.end < S.pTime.start) S.pTime.end = plusHour(S.pTime.start);   // 終わりを追いこさない
+  renderTBtns();
+  if (isH && fromUser) setTActive('m');   // 時を選んだら、分の列へ
+}
+function onTScroll(col) {
+  clearTimeout(col._t);
+  col._t = setTimeout(() => tColSet(col, Math.round(col.scrollTop / T_ITEM), true), 120);
+}
+function tScrollTo(col, idx) { col.scrollTo({ top: idx * T_ITEM, behavior: 'smooth' }); }
+function onTKey(e) {   // パソコンでは数字キーや矢印でも選べる
+  const col = e.target; if (!col._list) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const i = Math.max(0, Math.min(col._list.length - 1, col._idx + (e.key === 'ArrowDown' ? 1 : -1)));
+    col.scrollTop = i * T_ITEM; tColSet(col, i, false); return;
+  }
+  if (e.key === 'Enter') { e.preventDefault(); return col.id === 'tH' ? setTActive('m') : closeTPicker(); }
+  if (!/^\d$/.test(e.key)) return;
+  e.preventDefault();
+  if (col.id === 'tH') {
+    const buf = (col._buf || '') + e.key; col._buf = buf;
+    clearTimeout(col._bt); col._bt = setTimeout(() => { col._buf = ''; }, 1200);
+    const n = Number(buf);
+    if (n > 23) { col._buf = ''; return; }
+    const i = col._list.indexOf(pad(n)); col.scrollTop = i * T_ITEM; col._idx = -1;
+    if (buf.length === 2 || n > 2) { col._buf = ''; tColSet(col, i, true); }   // 2けた打った（または3以上）なら分へ
+    else tColSet(col, i, false);
+  } else {
+    const n = Number(e.key); if (n > 5) return;
+    const i = col._list.indexOf(n + '0'); if (i < 0) return;
+    col.scrollTop = i * T_ITEM; tColSet(col, i, false);
+  }
+}
+['#tH', '#tM'].forEach(s => {
+  const col = $(s);
+  col.addEventListener('scroll', () => onTScroll(col), { passive: true });
+  col.addEventListener('keydown', onTKey);
+  col.addEventListener('pointerdown', () => setTActive(s === '#tH' ? 'h' : 'm'));
+  col.addEventListener('click', e => { const it = e.target.closest('[data-ti]'); if (it) tScrollTo(col, Number(it.dataset.ti)); });
+});
 function renderOwnerBtns() {
   $('#pOwner').innerHTML = [BOTH, S.me].map(o =>   // 相手の予定は登録できない
     '<button type="button" class="' + ownerClass(o) + (o === S.pOwner ? ' on' : '') + '" data-owner="' + esc(o) + '">' + esc(o) + '</button>').join('');
 }
 async function savePlan() {
-  const v = { author: S.me, date: $('#pDate').value, title: $('#pTitle').value.trim(), owner: S.pOwner, start: $('#pStart').value, end: $('#pEnd').value };
-  if (!v.date) return toast('日付を入れてね');
+  const dates = S.pEdit ? [$('#pDate').value].filter(Boolean) : S.pDates.slice();
+  const v = { author: S.me, date: dates[0], title: $('#pTitle').value.trim(), owner: S.pOwner, start: S.pTime.start, end: S.pTime.end };
+  if (!dates.length) return toast('日付を選んでね');
   if (!v.title) return toast('タイトルを入れてね');
   if (!v.start && v.end) return toast('始まりの時間も入れてね');
   if (v.start && v.end && v.end < v.start) return toast('終わりの時間が始まりより前です');
   const b = $('#pSave'); b.disabled = true; b.textContent = '保存中…';
   try {
     if (S.pEdit) await call('updatePlan', Object.assign({ id: S.pEdit }, v));
-    else await call('addPlan', v);
-    $('#planSheet').classList.add('hidden'); toast(S.pEdit ? '予定を直しました' : '予定を追加しました');
+    else await call('addPlan', Object.assign({ dates }, v));
+    closeTPicker();
+    $('#planSheet').classList.add('hidden');
+    toast(S.pEdit ? '予定を直しました' : dates.length > 1 ? dates.length + '日分の予定を追加しました' : '予定を追加しました');
     if (S.pc) { S.pc.y = Number(v.date.slice(0, 4)); S.pc.m = Number(v.date.slice(5, 7)); S.pc.sel = v.date; }
     refreshPlans();
   } catch (e) { toast(errMsg(e)); }
@@ -1049,6 +1208,15 @@ document.addEventListener('click', e => {
   if (c('[data-pdel]')) return deletePlan(c('[data-pdel]'));
   if (c('[data-owner]')) { S.pOwner = c('[data-owner]').dataset.owner; return renderOwnerBtns(); }
   if (c('#pSave')) return savePlan();
+  if (c('[data-pmday]')) return togglePmDay(c('[data-pmday]').dataset.pmday);
+  if (c('#pmPrev')) return movePm(-1);
+  if (c('#pmNext')) return movePm(1);
+  if (c('[data-tfield]')) return openTPicker(c('[data-tfield]').dataset.tfield);
+  if (c('#tDone')) return closeTPicker();
+  if (c('#tClear')) {   // 始まりを消したら終わりも消す（終日にもどす）
+    if (S.tField === 'start') S.pTime = { start: '', end: '' }; else S.pTime.end = '';
+    return closeTPicker();
+  }
   if (c('#calPrev')) return moveMonth(-1);
   if (c('#calNext')) return moveMonth(1);
   if (c('#postBtn')) return post();
