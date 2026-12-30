@@ -223,6 +223,9 @@ body.party .card{box-shadow:0 1px 4px rgba(240,98,138,.12)}
 /* 左右のスワイプで前後の日に切り替える場所（縦のスクロールはそのまま） */
 #dayBox,#pdSheet .sheet{touch-action:pan-y pinch-zoom}
 #dayBox{overflow-x:clip}
+/* 予定タブは左右のスワイプで前後の月へ */
+#tab-plan{touch-action:pan-y pinch-zoom}
+main{overflow-x:clip}
 #pdSheet .sheet{min-height:45vh;overflow-x:hidden}
 #weather{margin-bottom:22px}
 .card,.wx,.cal{border:1px solid #EFE6DD}
@@ -990,6 +993,10 @@ function shiftPDay(diff) {   // 予定タブのプレビュー
   if (newMonth) loadPMonth(); else { renderPCal(); renderPDay(); }
   slideIn($('#pdTitle'), diff); slideIn($('#pdBody'), diff);
 }
+function swipePMonth(diff) {   // 予定タブ：左へスワイプで次の月、右へで前の月
+  movePMonth(diff);
+  slideIn($('#pcTitle'), diff); slideIn($('#tab-plan .cal'), diff);
+}
 function planMini(p) {
   return '<div class="pmini"><span class="ptime">' + esc(timeText(p)) + '</span><span class="who ' + ownerClass(p.owner) + '">' + esc(p.owner) + '</span><b>' + esc(p.title) + '</b></div>';
 }
@@ -1351,6 +1358,7 @@ $('#historyList').addEventListener('toggle', e => { if (e.target.open) loadPhoto
 $('#passIn').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 onSwipe($('#dayBox'), shiftDay);
 onSwipe($('#pdSheet .sheet'), shiftPDay);
+onSwipe($('#tab-plan'), swipePMonth);
 
 applyAnniv();
 start();
